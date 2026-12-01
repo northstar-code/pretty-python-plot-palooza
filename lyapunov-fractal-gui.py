@@ -1,11 +1,27 @@
 import numpy as np
 from numba import njit, prange
 import matplotlib.pyplot as plt
+from matplotlib import colors as mpc
 
 import plotly.graph_objects as go
 import plotly.express as px
 from dash import Dash, dcc, html, Input, Output, State, callback
 import dash_bootstrap_components as dbc
+
+
+def plotly_to_mpl(plotly_scale, name="plotly_cmap", n_samples=256):
+    samples = px.colors.sample_colorscale(plotly_scale, n_samples)
+    rgb_tuples = [
+        px.colors.unconvert_from_RGB_255(px.colors.unlabel_rgb(c)) for c in samples
+    ]
+
+    return mpc.ListedColormap(rgb_tuples, name=name)
+
+
+plotly_cmaps = px.colors.named_colorscales()
+# cmaps_mpl = {"mpl_" + k: v for k, v in plt.colormaps.items() if not k.endswith("_r")}
+cmaps = {name: plotly_to_mpl(name, name) for name in plotly_cmaps}
+# cmaps = dict(sorted((cmaps_mpl | cmaps_ply).items()))
 
 
 @njit
@@ -23,7 +39,6 @@ def map_loop(
             if not np.isfinite(x):
                 break
 
-            # if ITER > 2:
             log = np.log(np.abs(base * (1.0 - 2 * x)))
             if np.isfinite(log):
                 logs[N] = log
@@ -120,7 +135,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
         dbc.Col(
             html.Div([
                 dbc.FormText("Colormap"),
-                dbc.Select(px.colors.named_colorscales(), "viridis", id="cmap-dropdown")
+                dbc.Select(plotly_cmaps, "viridis", id="cmap-dropdown")
             ]),
             width=3
         ),
@@ -166,11 +181,10 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
     )
     def set_code(code: str, fig: dict):
 
-        fig["layout"]["xaxis"]["range"] = [0, 4]
-        fig["layout"]["yaxis"]["range"] = [0, 4]
+        fig["layout"]["xaxis"]["range"] = [0.0, 4.0]
+        fig["layout"]["yaxis"]["range"] = [0.0, 4.0]
 
         code_bool = [c == "B" for c in code.upper()]
-
 
         return code_bool, fig
 
@@ -249,10 +263,13 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
         NGRID: int,
         NLOOP: int,
     ):
-        cmap = plt.get_cmap(cmap_name)
+        # TODO: more cmap options, combine plotly and matplotlib options
+        cmap = cmaps[cmap_name]
 
         A = fig["layout"]["xaxis"]["range"]
         B = fig["layout"]["yaxis"]["range"]
+        A = (float(A[0]), float(A[1]))
+        B = (float(B[0]), float(B[1]))
 
         data = map_grid(0.5, int(NLOOP * 3), np.array(code), int(NGRID * 5), B, A)
         data_plot = np.array(data, dtype=np.float64)
