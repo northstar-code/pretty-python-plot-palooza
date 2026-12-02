@@ -228,7 +228,6 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
 
     fig = go.Figure(data=[img])
 
-    # set layout
     fig.update_layout(
         template="plotly_dark",
         showlegend=False,
@@ -391,51 +390,6 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
 
         return fig
 
-    # @callback(
-    #     Input("export-btn", "n_clicks"),
-    #     State("code-store", "data"),
-    #     State("cmap-dropdown", "value"),
-    #     State("color-scale", "value"),
-    #     State("display", "figure"),
-    #     State("NGRID", "value"),
-    #     State("NLOOP", "value"),
-    #     prevent_initial_call=True,
-    # )
-    # def save_image(
-    #     _,
-    #     code: list[bool],
-    #     cmap_name: str,
-    #     colorscale: float,
-    #     fig: dict,
-    #     NGRID: int,
-    #     NLOOP: int,
-    # ):
-    #     cmap = cmaps[cmap_name]
-
-    #     A = fig["layout"]["xaxis"]["range"]
-    #     B = fig["layout"]["yaxis"]["range"]
-    #     A = (float(A[0]), float(A[1]))
-    #     B = (float(B[0]), float(B[1]))
-
-    #     data = run_grid_func(NGRID * 3, NLOOP * 5, code, B, A)
-    #     data_plot = np.array(data, dtype=np.float64)
-    #     data_plot[np.isnan(data_plot)] = 0.0
-    #     data_plot[data_plot > 0.0] = 0.0
-    #     data_plot = np.asinh(data_plot / 10 ** (-colorscale))
-    #     data_plot -= data_plot.min()
-    #     data_plot /= data_plot.max()
-
-    #     rgba_image = cmap(data_plot.T)
-
-    #     code_str = "".join([chr(ord("A") + v) for v in code])
-    #     plt.imsave(
-    #         f"image_{code_str}_{A[0]:.4f}-{A[1]:.4f}_{B[0]:.4f}-{B[1]:.4f}.png",
-    #         rgba_image,
-    #         origin="lower",
-    #         dpi=300,
-    #     )
-    #     print("SAVED!")
-
     @app.callback(
         Output("input-modal", "is_open"),
         Input("export-btn", "n_clicks"),
@@ -448,9 +402,6 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
         return not is_open
 
     @app.callback(
-        # Output("output-container", "children"),
-        # Output("export-resolution", "value"),
-        # Output("export-nloops", "value"),
         Output("download-image", "data"),
         Input("submit-btn", "n_clicks"),
         State("export-resolution", "value"),
@@ -480,6 +431,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
         A = (float(A[0]), float(A[1]))
         B = (float(B[0]), float(B[1]))
 
+        print("Running computation...", end=" ")
         data = run_grid_func(NGRID * 3, NLOOP * 5, code, B, A)
         data_plot = np.array(data, dtype=np.float64)
         data_plot[np.isnan(data_plot)] = 0.0
@@ -488,8 +440,10 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
         data_plot -= data_plot.min()
         data_plot /= data_plot.max()
 
+        print("Applying colormap...", end=" ")
         rgba_image = cmap(data_plot.T)
 
+        print("Applying mpl save...", end=" ")
         plt.imsave(
             buf,
             rgba_image,
@@ -498,8 +452,9 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
             dpi=300,
         )
         buf.seek(0)
+        print("Done!")
 
-        return dcc.send_bytes(buf.getvalue(), "out.png")
+        return dcc.send_bytes(buf.getvalue(), filename)
 
     _ = set_code("AB", fig.to_dict())
     app.run(debug=debug, use_reloader=False, jupyter_mode=jupyter_mode, port=port)
