@@ -1,17 +1,24 @@
 import numpy as np
-from inspect import currentframe
 from numba import njit, prange
+
+
 import matplotlib.pyplot as plt
 from matplotlib import colors as mpc
-
 import plotly.graph_objects as go
 import plotly.express as px
 from dash import Dash, dcc, html, Input, Output, State, callback
+from dash.exceptions import PreventUpdate
 import dash_bootstrap_components as dbc
 
+import io
+import logging
 import warnings
+from inspect import currentframe
 
 THREADSPERBLK = 32
+
+log = logging.getLogger("werkzeug")
+log.setLevel(logging.ERROR)
 
 try:
     from numba import cuda
@@ -175,6 +182,9 @@ def run_grid_func(
     brange: tuple[float, float] = (0.0, 4.0),
     x0: float = 0.5,
 ):
+    if Ngrid is None or loop_iters is None or bool_loop is None:
+        raise PreventUpdate
+
     out = np.empty((int(Ngrid), int(Ngrid)))
     arange = (float(arange[0]), float(arange[1]))
     brange = (float(brange[0]), float(brange[1]))
@@ -186,13 +196,15 @@ def run_grid_func(
         blockspergrid_x = np.ceil(Ngrid / threadsperblock[0])
         blockspergrid_y = np.ceil(Ngrid / threadsperblock[1])
         blockspergrid = (int(blockspergrid_x), int(blockspergrid_y))
+
+        d_loop = cuda.to_device(bool_loop)
+        d_out = cuda.device_array_like(out)
         map_grid_cuda[blockspergrid, threadsperblock](
-            out, loop_iters, bool_loop, arange, brange, x0
+            d_out, loop_iters, d_loop, arange, brange, x0
         )
+        out = d_out.copy_to_host()
     else:
         map_grid(out, loop_iters, bool_loop, arange, brange, x0)
-
-        return out
 
     return out
 
@@ -200,7 +212,7 @@ def run_grid_func(
 def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
     DEFAULTCODE = "AB"
     DEFAULTCODE_BOOL = [c == "B" for c in DEFAULTCODE.upper()]
-    NGRID0 = 350
+    NGRID0 = 500
     NLOOP0 = 150
 
     data = np.zeros((10, 10))
@@ -259,7 +271,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
     
     dbc.Row([
         dbc.Col(
-            html.Div([dbc.FormText("Grid Density"), dbc.Input(value=NGRID0, type='number',step=1, min=100,id="NGRID", debounce=True)]),
+            html.Div([dbc.FormText("Resolution"), dbc.Input(value=NGRID0, type='number',step=1, min=100,id="NGRID", debounce=True)]),
             width=5
         ),
         dbc.Col(
@@ -267,7 +279,37 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
             width=5
         ),
         dbc.Col(
-            html.Div([dbc.FormText("Export"), dbc.Button("Save", id="export-btn")]),
+            html.Div([dbc.FormText("Export"), dbc.Button("Save", id="export-btn"), dcc.Download(id="download-image"),
+                html.Div(id="output-container", className="mt-3"),
+                dbc.Modal(
+                    [
+                        dbc.ModalHeader(dbc.ModalTitle("Enter Details")),
+                        dbc.ModalBody(
+                            [
+                                dbc.Label("Filename", html_for="export-filename"),
+                                dbc.Input(id="export-filename",
+                                    type="text",value='out.png'),
+                                dbc.Label("Resolution", html_for="export-resolution"),
+                                dbc.Input(id="export-resolution",
+                                    type="number", step=1, value=1000, className="mb-3",),
+                                dbc.Label("Number of Iterations", html_for="export-nloops"),
+                                dbc.Input(id="export-nloops",
+                                    type="number",step=1,value=250),
+                            ]
+                        ),
+                        dbc.ModalFooter(
+                            [
+                                dbc.Button(
+                                    "Cancel", id="cancel-btn", color="secondary", className="me-2"
+                                ),
+                                dbc.Button("Submit", id="submit-btn", color="primary"),
+                            ]
+                        ),
+                    ],
+                    id="input-modal",
+                    is_open=False,
+                    centered=True,
+                )]),
             width=1
         ),
     ]),
@@ -349,25 +391,88 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
 
         return fig
 
-    @callback(
+    # @callback(
+    #     Input("export-btn", "n_clicks"),
+    #     State("code-store", "data"),
+    #     State("cmap-dropdown", "value"),
+    #     State("color-scale", "value"),
+    #     State("display", "figure"),
+    #     State("NGRID", "value"),
+    #     State("NLOOP", "value"),
+    #     prevent_initial_call=True,
+    # )
+    # def save_image(
+    #     _,
+    #     code: list[bool],
+    #     cmap_name: str,
+    #     colorscale: float,
+    #     fig: dict,
+    #     NGRID: int,
+    #     NLOOP: int,
+    # ):
+    #     cmap = cmaps[cmap_name]
+
+    #     A = fig["layout"]["xaxis"]["range"]
+    #     B = fig["layout"]["yaxis"]["range"]
+    #     A = (float(A[0]), float(A[1]))
+    #     B = (float(B[0]), float(B[1]))
+
+    #     data = run_grid_func(NGRID * 3, NLOOP * 5, code, B, A)
+    #     data_plot = np.array(data, dtype=np.float64)
+    #     data_plot[np.isnan(data_plot)] = 0.0
+    #     data_plot[data_plot > 0.0] = 0.0
+    #     data_plot = np.asinh(data_plot / 10 ** (-colorscale))
+    #     data_plot -= data_plot.min()
+    #     data_plot /= data_plot.max()
+
+    #     rgba_image = cmap(data_plot.T)
+
+    #     code_str = "".join([chr(ord("A") + v) for v in code])
+    #     plt.imsave(
+    #         f"image_{code_str}_{A[0]:.4f}-{A[1]:.4f}_{B[0]:.4f}-{B[1]:.4f}.png",
+    #         rgba_image,
+    #         origin="lower",
+    #         dpi=300,
+    #     )
+    #     print("SAVED!")
+
+    @app.callback(
+        Output("input-modal", "is_open"),
         Input("export-btn", "n_clicks"),
+        Input("cancel-btn", "n_clicks"),
+        Input("submit-btn", "n_clicks"),
+        State("input-modal", "is_open"),
+        prevent_initial_call=True,
+    )
+    def toggle_modal(_, cancel_clicks, submit_clicks, is_open):
+        return not is_open
+
+    @app.callback(
+        # Output("output-container", "children"),
+        # Output("export-resolution", "value"),
+        # Output("export-nloops", "value"),
+        Output("download-image", "data"),
+        Input("submit-btn", "n_clicks"),
+        State("export-resolution", "value"),
+        State("export-nloops", "value"),
+        State("export-filename", "value"),
         State("code-store", "data"),
         State("cmap-dropdown", "value"),
         State("color-scale", "value"),
         State("display", "figure"),
-        State("NGRID", "value"),
-        State("NLOOP", "value"),
         prevent_initial_call=True,
     )
     def save_image(
         _,
+        NGRID: int,
+        NLOOP: int,
+        filename: str,
         code: list[bool],
         cmap_name: str,
         colorscale: float,
         fig: dict,
-        NGRID: int,
-        NLOOP: int,
     ):
+        buf = io.BytesIO()
         cmap = cmaps[cmap_name]
 
         A = fig["layout"]["xaxis"]["range"]
@@ -385,14 +490,16 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
 
         rgba_image = cmap(data_plot.T)
 
-        code_str = "".join([chr(ord("A") + v) for v in code])
         plt.imsave(
-            f"image_{code_str}_{A[0]:.4f}-{A[1]:.4f}_{B[0]:.4f}-{B[1]:.4f}.png",
+            buf,
             rgba_image,
+            format="png",
             origin="lower",
             dpi=300,
         )
-        print("SAVED!")
+        buf.seek(0)
+
+        return dcc.send_bytes(buf.getvalue(), "out.png")
 
     _ = set_code("AB", fig.to_dict())
     app.run(debug=debug, use_reloader=False, jupyter_mode=jupyter_mode, port=port)
