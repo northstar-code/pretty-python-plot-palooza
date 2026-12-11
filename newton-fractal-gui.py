@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 from matplotlib import colors as mpc
 import plotly.graph_objects as go
 import plotly.express as px
-from dash import Dash, dcc, html, Input, Output, State, callback
+from dash import Dash, dcc, html, Input, Output, State, callback, Patch
 from dash.exceptions import PreventUpdate
 import dash_bootstrap_components as dbc
 
@@ -77,9 +77,9 @@ def loop_pt(
 ) -> complex:
     x = x0
     prem_term = False
-    for _ in range(N):
+    for i in range(N):
         x, absdx = iter_pt(x, coefs)
-        if absdx < eps:
+        if i >= 3 and absdx < eps:
             if prem_term:
                 return x
             else:
@@ -129,11 +129,12 @@ def run_grid_func(
     roots: np.ndarray[tuple[int], np.dtype[np.complex128]] | tuple[complex, ...],
     rangeRe: tuple[float, float] = (-3.0, 3.0),
     rangeIm: tuple[float, float] = (-3.0, 3.0),
-):
+) -> np.ndarray[tuple[int, int], np.dtype[np.int64]]:
     if Ngrid is None or Niters is None or roots is None:
         raise PreventUpdate
 
     coefs = np.polynomial.polynomial.polyfromroots(roots)
+    Nroots = len(roots)
 
     rangeRe = (float(rangeRe[0]), float(rangeRe[1]))
     rangeIm = (float(rangeIm[0]), float(rangeIm[1]))
@@ -141,7 +142,14 @@ def run_grid_func(
     Re, Im = np.meshgrid(np.linspace(*rangeRe, Ngrid), np.linspace(*rangeIm, Ngrid))
     grid = Re + 1j * Im
     out = np.empty_like(grid)
-    eps = max(min(rangeRe[1] - rangeRe[0], rangeIm[1] - rangeIm[0]) * 0.1, 1e-10)
+
+    # come up with a good convergence range
+    # the size of one pixel
+    eps1 = min(rangeRe[1] - rangeRe[0], rangeIm[1] - rangeIm[0]) / Ngrid
+    # the closest distance beween two roots
+    eps2 = np.min([abs(roots[i] - roots[j]) for i in range(Nroots) for j in range(i)])
+    # eps floor of 1e-14. Otherwise, use the min of 10% of root distance and 10 pixels width
+    eps = max(min(10 * eps1, eps2 / 10.0), 1e-14)
 
     if enable_cuda:
         threadsperblock = (THREADSPERBLK, THREADSPERBLK)
@@ -167,26 +175,23 @@ def run_grid_func(
 
 
 def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
-    DEFAULTRTS = (-1 + 0j, 1 + 0j, 1j, -1j)
     NGRID0 = 500
-    NLOOP0 = 150
+    NLOOP0 = 75
 
-    data = np.zeros((2, 2))
+    DEFAULT_ROOTS = [[1, -1, 0, 0], [0, 0, -1, 1]]
 
     img = go.Heatmap(
-        z=data,
-        x=[-2, 2],
-        y=[-2, 2],
+        z=np.zeros((2, 2)),
+        x=[-1, 1],
+        y=[-1, 1],
         colorscale="Viridis",
         showscale=False,
-        # text=["loading..."] * 4,
-        # hoverinfo="skip",
-        hovertemplate="%{x:.4f}+%{y:.4f}<i>i</i> <br>Root #%{z}}<extra></extra>",
+        hovertemplate="%{x:.4f}+%{y:.4f}<i>i</i> <extra></extra>",
     )
 
-    fig = go.Figure(data=[img])
+    fig_fractal = go.Figure(data=[img])
 
-    fig.update_layout(
+    fig_fractal.update_layout(
         template="plotly_dark",
         showlegend=False,
         margin=dict(l=0, r=0, b=0, t=0),
@@ -194,9 +199,48 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
         paper_bgcolor="#000000",
     )
 
-    fig.update_layout(
+    fig_fractal.update_layout(
         xaxis=dict(showgrid=False, zeroline=False, range=(-2, 2), autorange=False),
-        yaxis=dict(showgrid=False, zeroline=False, range=(-2, 2), autorange=False),
+        yaxis=dict(
+            showgrid=False,
+            zeroline=False,
+            range=(-2, 2),
+            autorange=False,
+            ticksuffix="i",
+        ),
+    )
+
+    # origin = go.Scatter(x=[0], y=[0], color="black")
+    fig_roots = go.Figure(data=[])
+
+    annots = []
+
+    for i, root in enumerate(zip(*DEFAULT_ROOTS)):
+        real, imag = root
+        annot = dict(
+            x=real,
+            y=imag,
+            text="●",
+            showarrow=False,
+            font=dict(size=20, color="red"),
+            name=f"Root {i}",
+        )
+        annots.append(annot)
+
+    fig_roots.update_layout(
+        template="plotly_dark",
+        showlegend=False,
+        annotations=annots,
+        margin=dict(l=0, r=0, b=0, t=0),
+        plot_bgcolor="#000000",
+        paper_bgcolor="#000000",
+    )
+
+    fig_roots.update_layout(
+        xaxis=dict(showgrid=True, zeroline=True, range=(-3, 3), autorange=False),
+        yaxis=dict(
+            showgrid=True, zeroline=True, range=(-3, 3), autorange=False, ticksuffix="i"
+        ),
     )
 
     app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP, dbc.themes.CYBORG])
@@ -205,15 +249,11 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
     app.layout = dbc.Container([
     dbc.Row([
         dbc.Col(
-            html.Div([dbc.FormText("Roots"), dbc.Input(value="-1,1,i,-i", type='text',id="roots-input", debounce=True)]),
-            width=4
-        ),
-        dbc.Col(
             html.Div([dbc.FormText("Resolution"), dbc.Input(value=NGRID0, type='number',step=1, min=100,id="NGRID", debounce=True)]),
             width=2
         ),
         dbc.Col(
-            html.Div([dbc.FormText("Iteration Count"), dbc.Input(value=NLOOP0, type='number',step=1, min=25,id="NLOOP", debounce=True)]),
+            html.Div([dbc.FormText("Iteration Count"), dbc.Input(value=NLOOP0, type='number',step=1, min=0,id="NLOOP", debounce=True)]),
             width=2
         ),
         dbc.Col(
@@ -223,12 +263,19 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
             ]),
             width=2
         ),
+        dbc.Col(
+            html.Div([
+                dbc.FormText("Number of roots"),
+                dbc.Input(id="num-roots",type="number",min=3,max=10,step=1,value=4),
+            ]),
+            width=2
+        ),
         dbc.Col(html.Div([dbc.FormText("Export"), dbc.Button("Save", id="export-btn"), dcc.Download(id="download-image"),
             html.Div(id="output-container", className="mt-3"),
             dbc.Modal([dbc.ModalHeader(dbc.ModalTitle("Enter Details")),
                 dbc.ModalBody(
                     [dbc.Label("Filename", html_for="export-filename"),
-                    dbc.Input(id="export-filename", type="text",value='out.jpg'),
+                    dbc.Input(id="export-filename", type="text",value='out.png'),
                     dbc.Label("Resolution", html_for="export-resolution"),
                     dbc.Input(id="export-resolution", type="number", step=1, value=2500, className="mb-3",),
                     dbc.Label("Number of Iterations", html_for="export-nloops"),
@@ -243,46 +290,85 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
             width=1
         ),
     ]),
+    
     dbc.Row([
-        dbc.Col(html.Div([dcc.Graph(figure=fig, id="display", style={"height": "80vh"})]), width=12)
+        dbc.Col(
+            html.Div([dcc.Graph(figure=fig_fractal, id="display", style={"height": "80vh"}, config={"modeBarButtonsToRemove": ["autoScale2d","toImage","sendChartToCloud",], "displaylogo": False})]), width=7
+        ),
+        dbc.Col(html.Div([
+            dcc.Graph(figure=fig_roots, id="gui-roots", style={"height": "80vh"},config={"modeBarButtonsToRemove": ["autoScale2d","toImage","sendChartToCloud",], "displaylogo": False, "edits": {"annotationPosition": True}} ),
+        ]), width=4),
     ]),
     
-    
-    # dbc.Row([
-        
-    # ]),
-    
-
     html.Div([
         dcc.Store(id="data-store", storage_type="memory"),
-        dcc.Store(id="roots-store", storage_type="memory", data=[[-1,1,0,0],[0,0,1,-1]]),
+        dcc.Store(id="roots-store", storage_type="memory", data=DEFAULT_ROOTS),
     ])
     ], fluid=False)
     # fmt: on
 
-    @callback(Output("roots-store", "data"), Input("roots-input", "value"))
-    def set_roots(roots_str: str):
-        cleaned = roots_str.strip("()[] ")
-        if not cleaned:
+    @callback(
+        Output("roots-store", "data"),
+        Output("gui-roots", "figure"),
+        Input("num-roots", "value"),
+        State("roots-store", "data"),
+        State("cmap-dropdown", "value"),
+        # prevent_initial_call=True,
+    )
+    def change_num_roots(nroots: int, roots: list[list[float]], cmap: str):
+        if nroots is None or roots is None:
             raise PreventUpdate
-        cleaned = cleaned.rstrip(", ")
 
-        result = []
-        for item in cleaned.split(","):
-            # Remove internal whitespace (e.g., "3 + 4i" -> "3+4i")
-            token = item.replace(" ", "")
+        patch = Patch()
+        if len(roots[0]) > nroots:
+            roots[0] = roots[0][:nroots]
+            roots[1] = roots[1][:nroots]
 
-            # Replace standalone 'i' (not preceded by a digit or dot) with '1j'
-            token = re.sub(r"(?<![0-9.])i\b", "1j", token)
+        else:
+            angs = np.linspace(0, 2 * np.pi, nroots, False)
+            roots[0] = list(np.cos(angs))
+            roots[1] = list(np.sin(angs))
 
-            # Replace any remaining 'i' (which already has a number before it) with 'j'
-            token = token.replace("i", "j")
+        annots = []
+        colors = px.colors.sample_colorscale(cmap, np.linspace(0, 1, nroots))
 
-            result.append(complex(token))
+        for i, root in enumerate(zip(*roots)):
+            real, imag = root
+            annot = dict(
+                x=real,
+                y=imag,
+                text="●",
+                showarrow=False,
+                font=dict(size=20, color=colors[i]),
+                name=f"Root {i}",
+            )
+            annots.append(annot)
+        patch["layout"]["annotations"] = annots
 
-        roots = np.array(result)
-        output = [list(roots.real), list(roots.imag)]
-        return output
+        return roots, patch
+
+    @callback(
+        Output("roots-store", "data"),
+        Input("gui-roots", "relayoutData"),
+        State("roots-store", "data"),
+        # prevent_initial_call=True,
+    )
+    def update_roots(relayout_data: dict, roots: list[list[float]]):
+        if relayout_data is None:
+            raise PreventUpdate
+
+        keys = relayout_data.keys()
+        annot_nums = [
+            int(k.split("[")[1].split("]")[0]) for k in keys if "annotations" in k
+        ]
+        for n in set(tuple(annot_nums)):
+            roots[0][n] = relayout_data[f"annotations[{n}].x"]
+            roots[1][n] = relayout_data[f"annotations[{n}].y"]
+
+        if len(annot_nums) == 0:
+            raise PreventUpdate
+
+        return roots
 
     @callback(
         Output("data-store", "data"),
@@ -304,12 +390,14 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
 
     @callback(
         Output("display", "figure"),
+        Output("gui-roots", "figure"),
         Input("data-store", "data"),
         Input("cmap-dropdown", "value"),
         State("display", "figure"),
         State("NGRID", "value"),
+        State("gui-roots", "figure"),
     )
-    def replot(data: list, cmap: str, fig: dict, NGRID: int):
+    def replot(data: list, cmap: str, fig: dict, NGRID: int, fig_roots: dict):
         if NGRID is None or data is None or cmap is None:
             raise PreventUpdate
         rangeRe = fig["layout"]["xaxis"]["range"]
@@ -325,9 +413,15 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
 
         fig["data"][0]["colorscale"] = px.colors.get_colorscale(cmap)
 
-        return fig
+        # print(fig_roots)
+        n_annot = len(fig_roots["layout"]["annotations"])
+        colors = px.colors.sample_colorscale(cmap, np.linspace(0, 1, n_annot))
+        for i in range(n_annot):
+            fig_roots["layout"]["annotations"][i]["font"]["color"] = colors[i]
 
-    @app.callback(
+        return fig, fig_roots
+
+    @callback(
         Output("input-modal", "is_open"),
         Input("export-btn", "n_clicks"),
         Input("cancel-btn", "n_clicks"),
@@ -338,7 +432,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
     def toggle_modal(_, cancel_clicks, submit_clicks, is_open):
         return not is_open
 
-    @app.callback(
+    @callback(
         Output("download-image", "data"),
         Input("submit-btn", "n_clicks"),
         State("export-resolution", "value"),
@@ -366,19 +460,22 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
 
         roots = [r + 1j * i for (r, i) in zip(*roots_sep)]
 
-        print("Running computation...", end=" ")
+        if not (filename.endswith(".png") or filename.endswith(".jpg")):
+            print("Filename must end with .png or .jpg")
+            raise PreventUpdate
+
+        print("Running computation...", end=" ", flush=True)
         data = run_grid_func(NGRID, NLOOP, roots, rangeRe, rangeIm)
         data -= np.min(data)
-        data /= np.max(data)
+        data = data / np.max(data)
 
-        print("Applying colormap...", end=" ")
+        print("Applying colormap...", end=" ", flush=True)
         rgba_image = cmap(data.T)
 
-        print("Applying mpl save...", end=" ")
+        print("Applying mpl save...", end=" ", flush=True)
         plt.imsave(
             buf,
             rgba_image,
-            format="jpg",
             origin="lower",
             dpi=300,
         )
