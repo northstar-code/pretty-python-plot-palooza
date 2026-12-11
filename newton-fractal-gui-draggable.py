@@ -129,7 +129,7 @@ def run_grid_func(
     roots: np.ndarray[tuple[int], np.dtype[np.complex128]] | tuple[complex, ...],
     rangeRe: tuple[float, float] = (-3.0, 3.0),
     rangeIm: tuple[float, float] = (-3.0, 3.0),
-):
+) -> np.ndarray[tuple[int, int], np.dtype[np.int64]]:
     if Ngrid is None or Niters is None or roots is None:
         raise PreventUpdate
 
@@ -275,7 +275,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
             dbc.Modal([dbc.ModalHeader(dbc.ModalTitle("Enter Details")),
                 dbc.ModalBody(
                     [dbc.Label("Filename", html_for="export-filename"),
-                    dbc.Input(id="export-filename", type="text",value='out.jpg'),
+                    dbc.Input(id="export-filename", type="text",value='out.png'),
                     dbc.Label("Resolution", html_for="export-resolution"),
                     dbc.Input(id="export-resolution", type="number", step=1, value=2500, className="mb-3",),
                     dbc.Label("Number of Iterations", html_for="export-nloops"),
@@ -460,19 +460,22 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
 
         roots = [r + 1j * i for (r, i) in zip(*roots_sep)]
 
-        print("Running computation...", end=" ")
+        if not (filename.endswith(".png") or filename.endswith(".jpg")):
+            print("Filename must end with .png or .jpg")
+            raise PreventUpdate
+
+        print("Running computation...", end=" ", flush=True)
         data = run_grid_func(NGRID, NLOOP, roots, rangeRe, rangeIm)
         data -= np.min(data)
-        data /= np.max(data)
+        data = data / np.max(data)
 
-        print("Applying colormap...", end=" ")
+        print("Applying colormap...", end=" ", flush=True)
         rgba_image = cmap(data.T)
 
-        print("Applying mpl save...", end=" ")
+        print("Applying mpl save...", end=" ", flush=True)
         plt.imsave(
             buf,
             rgba_image,
-            format="jpg",
             origin="lower",
             dpi=300,
         )
