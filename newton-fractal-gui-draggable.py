@@ -193,7 +193,13 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
 
     fig_fractal.update_layout(
         xaxis=dict(showgrid=False, zeroline=False, range=(-2, 2), autorange=False),
-        yaxis=dict(showgrid=False, zeroline=False, range=(-2, 2), autorange=False),
+        yaxis=dict(
+            showgrid=False,
+            zeroline=False,
+            range=(-2, 2),
+            autorange=False,
+            ticksuffix="i",
+        ),
     )
 
     # origin = go.Scatter(x=[0], y=[0], color="black")
@@ -224,7 +230,9 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
 
     fig_roots.update_layout(
         xaxis=dict(showgrid=True, zeroline=True, range=(-3, 3), autorange=False),
-        yaxis=dict(showgrid=True, zeroline=True, range=(-3, 3), autorange=False),
+        yaxis=dict(
+            showgrid=True, zeroline=True, range=(-3, 3), autorange=False, ticksuffix="i"
+        ),
     )
 
     app = Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP, dbc.themes.CYBORG])
@@ -232,10 +240,6 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
     #fmt: off
     app.layout = dbc.Container([
     dbc.Row([
-        # dbc.Col(
-        #     html.Div([dbc.FormText("Roots"), dbc.Input(value="-1,1,i,-i", type='text',id="roots-input", debounce=True)]),
-        #     width=4
-        # ),
         dbc.Col(
             html.Div([dbc.FormText("Resolution"), dbc.Input(value=NGRID0, type='number',step=1, min=100,id="NGRID", debounce=True)]),
             width=2
@@ -278,17 +282,6 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
             width=1
         ),
     ]),
-    # dbc.Row([
-    #     dbc.Col(
-    #         html.Div([dcc.Graph(figure=fig_fractal, id="display", style={"height": "80vh"})]), width=9
-    #         )
-    # ]),
-    
-    # dbc.Row([
-    #     dbc.Col(html.Div([
-    #         dcc.Graph(figure=fig_roots, id="gui-roots", style={"height": "80vh"},config={"edits": {"annotationPosition": True}} ),
-    #         ]), width=9),
-    # ]),
     
     dbc.Row([
         dbc.Col(
