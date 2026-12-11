@@ -77,9 +77,9 @@ def loop_pt(
 ) -> complex:
     x = x0
     prem_term = False
-    for _ in range(N):
+    for i in range(N):
         x, absdx = iter_pt(x, coefs)
-        if absdx < eps:
+        if i > 5 and absdx < eps:
             if prem_term:
                 return x
             else:
@@ -134,6 +134,7 @@ def run_grid_func(
         raise PreventUpdate
 
     coefs = np.polynomial.polynomial.polyfromroots(roots)
+    Nroots = len(roots)
 
     rangeRe = (float(rangeRe[0]), float(rangeRe[1]))
     rangeIm = (float(rangeIm[0]), float(rangeIm[1]))
@@ -141,7 +142,14 @@ def run_grid_func(
     Re, Im = np.meshgrid(np.linspace(*rangeRe, Ngrid), np.linspace(*rangeIm, Ngrid))
     grid = Re + 1j * Im
     out = np.empty_like(grid)
-    eps = max(min(rangeRe[1] - rangeRe[0], rangeIm[1] - rangeIm[0]) * 0.1, 1e-10)
+
+    # come up with a good convergence range
+    # the size of one pixel
+    eps1 = min(rangeRe[1] - rangeRe[0], rangeIm[1] - rangeIm[0]) / Ngrid
+    # the closest distance beween two roots
+    eps2 = np.min([abs(roots[i] - roots[j]) for i in range(Nroots) for j in range(i)])
+    # eps floor of 1e-14. Otherwise, use the min of 1% of root distance and 100% of pixel width
+    eps = max(min(eps1, eps2 / 100.0), 1e-14)
 
     if enable_cuda:
         threadsperblock = (THREADSPERBLK, THREADSPERBLK)
@@ -178,7 +186,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
         y=[-1, 1],
         colorscale="Viridis",
         showscale=False,
-        hovertemplate="%{x:.4f}+%{y:.4f}<i>i</i> <br>Root #%{z}<extra></extra>",
+        hovertemplate="%{x:.4f}+%{y:.4f}<i>i</i> <extra></extra>",
     )
 
     fig_fractal = go.Figure(data=[img])
@@ -245,7 +253,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
             width=2
         ),
         dbc.Col(
-            html.Div([dbc.FormText("Iteration Count"), dbc.Input(value=NLOOP0, type='number',step=1, min=25,id="NLOOP", debounce=True)]),
+            html.Div([dbc.FormText("Iteration Count"), dbc.Input(value=NLOOP0, type='number',step=1, min=50,id="NLOOP", debounce=True)]),
             width=2
         ),
         dbc.Col(
