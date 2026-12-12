@@ -398,8 +398,8 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
 
         print("Running computation...", end=" ", flush=True)
         data = run_grid_func(NGRID, c, MAXITER, ESCAPER, rangeRe, rangeIm)
-        data -= np.min(data)
-        data = data / np.max(data)
+        data -= np.nanmin(data)
+        data = data / np.nanmax(data)
 
         print("Applying colormap...", end=" ", flush=True)
         rgba_image = cmap(data.T)
