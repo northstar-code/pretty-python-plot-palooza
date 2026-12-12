@@ -114,7 +114,7 @@ def run_grid_func(
     R_escape: float,
     rangeRe: tuple[float, float] = (-3.0, 3.0),
     rangeIm: tuple[float, float] = (-3.0, 3.0),
-) -> np.ndarray[tuple[int, int], np.dtype[np.int64]]:
+) -> np.ndarray[tuple[int, int], np.dtype[np.float64]]:
     if (
         Ngrid is None
         or Nmax is None
@@ -145,7 +145,7 @@ def run_grid_func(
         )
         out = d_out.copy_to_host()
     else:
-        loop_pts_cuda(grid, out, const, Nmax, R_escape)
+        loop_pts(grid, out, const, Nmax, R_escape)
 
     out = out.astype(np.float64)
     out[out < 0] = np.nan
