@@ -230,7 +230,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
             width=2
         ),
         dbc.Col(
-            html.Div([dbc.FormText("Max Iterations"), dbc.Input(value=MAXITER0, type='number',step=1, min=0,id="MAXITER", debounce=True)]),
+            html.Div([dbc.FormText("Max Iterations"), dbc.Input(value=MAXITER0, type='number',step=1, min=10,id="MAXITER", debounce=True)]),
             width=2
         ),
         dbc.Col(
@@ -340,7 +340,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
         Input("const-store", "data"),
     )
     def recompute(
-        fig: dict, NGRID: int, MAXITER: int, R_ESCAPE, const: tuple[float, float]
+        fig: dict, NGRID: int, MAXITER: int, R_ESCAPE:float, const: tuple[float, float]
     ):
         rangeRe = fig["layout"]["xaxis"]["range"]
         rangeIm = fig["layout"]["yaxis"]["range"]
