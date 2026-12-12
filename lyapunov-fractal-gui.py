@@ -1,3 +1,5 @@
+# Examining instability/chaos in a simple system x_n = rx_n(1-x_n) where r follows a periodic sequence of {a, b}
+
 import numpy as np
 from numba import njit, prange
 

@@ -1,3 +1,5 @@
+# The draggable points correspond to roots of a complex polynomial. The plot corresponds to which root each point lands on after many Newton iterations looking for roots of p(z)
+
 import numpy as np
 from numba import njit, prange
 import re
@@ -320,7 +322,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
             raise PreventUpdate
 
         patch = Patch()
-        if len(roots[0]) > nroots:
+        if len(roots[0]) >= nroots:
             roots[0] = roots[0][:nroots]
             roots[1] = roots[1][:nroots]
 
