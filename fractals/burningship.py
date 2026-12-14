@@ -1,4 +1,4 @@
-# The draggable point corresponds to z0. The plot is the instability of z --> (|Re(z)|+i|Im(z)|)^2 + c where c = x+iy
+# The draggable point corresponds to z0. The plot is the instability of z --> (|Re(z)|+i|Im(z)|)^2 + c where c = x-iy
 
 import numpy as np
 from numba import njit, prange
@@ -55,7 +55,7 @@ cmaps = {name: plotly_to_mpl(name, name) for name in plotly_cmaps}
 
 @njit
 def iter_pt(z: complex, c: complex) -> complex:
-    return (abs(z.real) + 1j * abs(z.imag))**2 + c
+    return (abs(z.real) + 1j * abs(z.imag)) ** 2 + c
 
 
 @(njit if not enable_cuda else cuda.jit(device=True))
@@ -123,7 +123,7 @@ def run_grid_func(
     rangeIm = (float(rangeIm[0]), float(rangeIm[1]))
     Nmax = int(Nmax)
     Re, Im = np.meshgrid(np.linspace(*rangeRe, Ngrid), np.linspace(*rangeIm, Ngrid))
-    grid = Re + 1j * Im
+    grid = Re - 1j * Im
     out = np.empty((Ngrid, Ngrid), np.int64)
 
     if enable_cuda:
@@ -149,7 +149,7 @@ def run_grid_func(
 def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
     NGRID0 = 500
     MAXITER0 = 150
-    ESCAPE0 = 1000.0
+    ESCAPE0 = 2.0
     CONST0 = 0
     CONST0 = (CONST0.real, CONST0.imag)
 
@@ -227,7 +227,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
             width=2
         ),
         dbc.Col(
-            html.Div([dbc.FormText("Escape Radius"), dbc.Input(value=ESCAPE0, type='number',step=None, min=100,id="ESCAPER", debounce=True)]),
+            html.Div([dbc.FormText("Escape Radius"), dbc.Input(value=ESCAPE0, type='number',step=None, min=1,id="ESCAPER", debounce=True)]),
             width=2
         ),
         dbc.Col(
@@ -395,7 +395,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
         data = data / np.nanmax(data)
 
         print("Applying colormap...", end=" ", flush=True)
-        rgba_image = cmap(data.T)
+        rgba_image = cmap(data)
 
         print("Applying mpl save...", end=" ", flush=True)
         plt.imsave(buf, rgba_image, origin="lower")

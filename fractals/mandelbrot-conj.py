@@ -149,7 +149,7 @@ def run_grid_func(
 def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
     NGRID0 = 500
     MAXITER0 = 150
-    ESCAPE0 = 1000.0
+    ESCAPE0 = 2.0
     CONST0 = 0
     CONST0 = (CONST0.real, CONST0.imag)
 
@@ -227,7 +227,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
             width=2
         ),
         dbc.Col(
-            html.Div([dbc.FormText("Escape Radius"), dbc.Input(value=ESCAPE0, type='number',step=None, min=100,id="ESCAPER", debounce=True)]),
+            html.Div([dbc.FormText("Escape Radius"), dbc.Input(value=ESCAPE0, type='number',step=None, min=2,id="ESCAPER", debounce=True)]),
             width=2
         ),
         dbc.Col(
@@ -395,7 +395,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
         data = data / np.nanmax(data)
 
         print("Applying colormap...", end=" ", flush=True)
-        rgba_image = cmap(data.T)
+        rgba_image = cmap(data)
 
         print("Applying mpl save...", end=" ", flush=True)
         plt.imsave(buf, rgba_image, origin="lower")

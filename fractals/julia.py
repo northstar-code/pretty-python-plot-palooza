@@ -1,4 +1,4 @@
-# The draggable points corresponds to roots of a polynomial. The plot is the instability of z --> p(z) where z0 = x+iy
+# The draggable points corresponds to roots of a polynomial. The plot is the escape time of z --> p(z) where z0 = x+iy
 
 import numpy as np
 from numba import njit, prange
