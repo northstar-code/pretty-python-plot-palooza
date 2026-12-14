@@ -248,7 +248,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
                     dbc.Label("Maximum Number of Iterations", html_for="export-MAXITERs"),
                     dbc.Input(id="export-MAXITERs", type="number",step=1,value=500),
                     dbc.Label("Escape Range", html_for="export-ESCAPER"),
-                    dbc.Input(id="export-ESCAPER", type="number",value=5000)]
+                    dbc.Input(id="export-ESCAPER", type="number",value=2)]
                 ),
                 dbc.ModalFooter([
                     dbc.Button("Cancel", id="cancel-btn", color="secondary", className="me-2"),
@@ -396,6 +396,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
 
         print("Applying colormap...", end=" ", flush=True)
         rgba_image = cmap(data)
+        rgba_image[:, :, -1] = 1
 
         print("Applying mpl save...", end=" ", flush=True)
         plt.imsave(buf, rgba_image, origin="lower")

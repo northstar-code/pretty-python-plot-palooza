@@ -482,6 +482,7 @@ def gui(debug: bool = False, port: int = 8000, jupyter_mode: str = "inline"):
 
         print("Applying colormap...", end=" ", flush=True)
         rgba_image = cmap(data)
+        rgba_image[:, :, -1] = 1
 
         print("Applying mpl save...", end=" ", flush=True)
         plt.imsave(
